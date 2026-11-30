@@ -60,7 +60,7 @@ def train(tf):
     lr.fit(trall[FEATURES], trall["target"])
     plr = lr.predict_proba(te[FEATURES])[:, 1]
     base = float(max(y.mean(), 1 - y.mean()))
-    out = dict(timeframe=tf, stocks=int(pd.concat([trall.symbol, te.symbol]).nunique()), train_rows=len(trall), test_rows=len(te),
+    out = dict(timeframe=tf, model="gbm", stocks=int(pd.concat([trall.symbol, te.symbol]).nunique()), train_rows=len(trall), test_rows=len(te),
                test_start=str(cut), rounds=bit,
                baseline_majority=round(base, 4),
                logistic_accuracy=round(accuracy_score(y, plr > 0.5), 4),
@@ -81,7 +81,8 @@ if __name__ == "__main__":
     RESULTS.mkdir(exist_ok=True)
     f = RESULTS / "metrics.csv"
     old = pd.read_csv(f) if f.exists() and "acc_p60" in pd.read_csv(f).columns else None
-    rows = {r.timeframe: r._asdict() for r in old.itertuples(index=False)} if old is not None else {}
+    if old is not None and "model" not in old.columns: old.insert(1, "model", "gbm")
+    rows = {(r.model, r.timeframe): r._asdict() for r in old.itertuples(index=False)} if old is not None else {}
     for tf in tfs:
-        rows[tf] = train(tf)
+        rows[("gbm", tf)] = train(tf)
         pd.DataFrame(list(rows.values())).to_csv(f, index=False)
