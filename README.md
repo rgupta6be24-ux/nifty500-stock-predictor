@@ -10,7 +10,7 @@ technical indicators** (no RSI, MACD, moving averages, etc.).
    For each stock the model sees the last 10 percentage moves, total moves over 3 to 50 bars, how jumpy the price has been
    (rolling volatility), how busy trading is compared with normal (volume), the day of week and time of day,
    and how the stock's last move ranks against all other stocks at the same moment.
-3. **Model** (`src/train.py`): one gradient-boosted decision-tree model per timeframe, trained on all stocks together,
+3. **Models** (`src/train.py`, `src/train_lstm.py`): one gradient-boosted decision-tree model per timeframe, trained on all stocks together,
    compared against a plain logistic regression. The number of boosting rounds is picked on a validation slice taken from the
    end of the training period, never the test set.
 4. **Honest testing**: the newest 20% of time is held out. The model never sees it in training (no peeking at the future).
@@ -27,24 +27,43 @@ python predict.py --tf 15m --top 10   # live ranking (run during market hours, 9
 Run `data.py` and `train.py` once before `predict.py`, because the trained models are not stored in the repo.
 
 ## Results (out-of-sample, newest 20% of data)
-Data was re-downloaded on 30 Nov 2026, so test windows differ from earlier versions of this README.
+All numbers re-run on 30 Nov 2026 with the same data download, so the three models are compared on (almost) the same test window.
+Share of bars acted on is in brackets. The 5m/15m test windows are only about three weeks, so those are noisy.
 
-| Timeframe | Stocks | Accuracy (all bars) | "Always guess the common direction" | Logistic regression | Confident: prob >55% or <45% (share of bars) | Very confident: prob >60% or <40% (share of bars) |
-|---|---|---|---|---|---|---|
-| 5 min  | 498 | 54.1% | 52.0% | 53.9% | 57.9% (29.0%) | 67.4% (1.16%) |
-| 15 min | 497 | 54.1% | 52.7% | 53.1% | 58.1% (8.5%)  | 61.6% (0.27%) |
-| 1 hour | 476 | 53.4% | 52.4% | 53.1% | 55.5% (41.1%) | 55.8% (10.5%) |
-| 1 day  | 499 | 52.2% | 51.2% | 51.3% | 52.4% (30.2%) | 55.9% (6.8%) |
+| Timeframe | Model | Accuracy (all bars) | Guess common direction | Prob >55% or <45% (share of bars) | Prob >60% or <40% (share of bars) |
+|---|---|---|---|---|---|
+| 5 min | Gradient boosting | 54.1% | 52.0% | 57.4% (35.5%) | 63.1% (2.09%) |
+| 5 min | LSTM | 54.0% | 52.0% | 57.2% (35.4%) | 61.9% (2.47%) |
+| 5 min | GRU | 54.1% | 52.0% | 57.2% (35.6%) | 62.4% (2.34%) |
+| 15 min | Gradient boosting | 53.6% | 52.6% | 56.4% (23.5%) | 58.5% (1.39%) |
+| 15 min | LSTM | 52.6% | 52.7% | 55.2% (17.0%) | 58.5% (1.05%) |
+| 15 min | GRU | 50.9% | 52.7% | 51.6% (27.5%) | 51.4% (3.25%) |
+| 1 hour | Gradient boosting | 53.9% | 52.4% | 56.2% (31.9%) | 56.7% (4.03%) |
+| 1 hour | LSTM | 53.9% | 52.4% | 55.4% (39.5%) | 64.9% (1.89%) |
+| 1 hour | GRU | 53.9% | 52.4% | 56.1% (33.7%) | 66.2% (1.64%) |
+| 1 day | Gradient boosting | 51.7% | 51.2% | 54.0% (37.9%) | 57.3% (10.80%) |
+| 1 day | LSTM | 52.1% | 51.4% | 52.4% (33.0%) | 54.2% (10.26%) |
+| 1 day | GRU | 52.4% | 51.4% | 54.0% (33.1%) | 56.3% (11.17%) |
 
 ![accuracy chart](results/accuracy.png)
 
-How to read it: predicting every bar gives about 52 to 54%, a small but real edge over guessing. If you only act when the model is
-confident, accuracy goes up (up to about 58% at 55% confidence on 5m/15m, and 62 to 67% at 60% confidence) but you act on far fewer bars.
-Thresholds 65% and above are in `results/metrics.csv` but have very few trades, so their accuracy is not reliable.
-The 5-minute and 15-minute test windows are only about three weeks, so results there are noisy and can change with new data.
+Full numbers (AUC, 65%/70% thresholds, trade counts) are in `results/metrics.csv` (column `model` = gbm / lstm / gru).
+Logistic regression baseline (GBM run): 5m 53.9%, 15m 53.1%, 1h 53.2%, 1d 51.3%.
+
+## Deep learning models (PyTorch): LSTM and GRU
+`src/lstm_model.py` and `src/train_lstm.py` (run `python train_lstm.py lstm 5m 15m 1h 1d`, then the same with `gru`).
+- Input: for every stock-bar, the last **20 bars** of that stock (return, relative volume, return vs the market, cross-sectional rank, market return), plus the same snapshot features the GBM uses (volatility, multi-bar returns, time of day, ...) joined to the last hidden state.
+- Network: **2-layer LSTM (or GRU), hidden size 64, dropout 0.3**, then a small 32-unit layer and one output (probability of going up). Adam, batch 1024, up to 12 epochs, early stopping on a validation slice from the end of the training period.
+- Same discipline as the GBM: newest 20% of time held out, inputs scaled with training statistics only, windows use only bars up to the prediction bar, 600,000 training rows at most. Nothing was tuned on the test set. CPU only; each model trains in a few minutes.
+- Because the first 19 bars of each stock cannot form a full window, the deep models' test window starts a little later than the GBM's, so rows differ by under 1 percent for 5m and slightly more on 15m.
+
+**Honest comparison.** The deep models did **not** beat gradient boosting overall. On 5m they tie it (about 54.1%), on 15m they are worse (LSTM 52.6%, GRU 50.9%, below the 52.7% guess baseline), on 1h they tie, and on 1d they are about 0.4 to 0.7 points higher on all-bar accuracy but lower when confident.
+The 60%-confidence numbers for 1h (about 65%) look better than GBM but cover under 2% of bars, so treat them as luck-prone.
+Validation accuracy peaked after only 1 to 2 epochs and then fell, which means the networks start memorising noise almost immediately.
+Why: the signal is tiny and noisy, the features already hold the useful history, and we only have about 60 days of 5m/15m data, which is little for a neural network. Trees handle small tabular data well.
 
 ## Honest limits
 - Markets are very hard to predict. A few points above 50% is typical and is **not** a guaranteed money-making system.
 - Yahoo only provides about 60 days of 5m/15m data, so those models learn from a short window.
 - Accuracy ignores brokerage, taxes and slippage, which would remove small edges. Not financial advice.
-- Possible next steps: LSTM/Transformer models, more history from a broker API (Zerodha/Upstox), a proper backtest with costs.
+- Possible next steps: a Transformer model, more history from a broker API (Zerodha/Upstox), a proper backtest with costs.
