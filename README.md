@@ -18,10 +18,10 @@ technical indicators** (no RSI, MACD, moving averages, etc.).
 pip install -r requirements.txt
 cd src
 python data.py            # download data (a few minutes)
-python train.py           # train 4 models
+python train.py           # train 4 models (saved to models/)
 python predict.py --tf 15m --top 10   # live ranking (run during market hours, 9:15-15:30 IST)
 ```
-Trained models are already included in `models/`, so `predict.py` works straight away.
+Run `data.py` and `train.py` once before `predict.py`, because the trained models are not stored in the repo.
 
 ## Results (out-of-sample, newest 20% of data)
 | Timeframe | Stocks | Accuracy | "Always guess the common direction" | Accuracy when confident (prob >55% or <45%) |
@@ -31,7 +31,7 @@ Trained models are already included in `models/`, so `predict.py` works straight
 | 1 hour | 476 | 52.9% | 52.5% | 55.7% |
 | 1 day  | 499 | 51.1% | 51.3% | 53.9% |
 
-See `results/accuracy.png`. Short timeframes beat the simple guess slightly; daily does not.
+Short timeframes beat the simple guess slightly; daily does not. Full numbers are in `results/metrics.csv`.
 
 ## Honest limits
 - Markets are very hard to predict. A few points above 50% is typical and is **not** a guaranteed money-making system.
