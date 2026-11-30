@@ -10,7 +10,7 @@ from features import make_features, FEATURES
 
 def live_predictions(tf, limit=None):
     interval, _ = TIMEFRAMES[tf]
-    period = {"5m": "5d", "15m": "5d", "60m": "30d", "1d": "60d"}[interval]
+    period = {"5m": "5d", "15m": "5d", "60m": "30d", "1d": "1y"}[interval]
     syms = symbols()[:limit]
     model = joblib.load(MODELS / f"model_{tf}.joblib")
     rows = []
@@ -27,7 +27,7 @@ def live_predictions(tf, limit=None):
                 continue
             d.columns = ["time", "close", "volume"]; d["symbol"] = s
             rows.append(d)
-    df = make_features(pd.concat(rows))
+    df = make_features(pd.concat(rows), intraday=(tf != "1d"))
     last = df.dropna(subset=FEATURES).groupby("symbol").tail(1).copy()
     last["prob_up"] = model.predict_proba(last[FEATURES])[:, 1]
     return last[["symbol", "time", "close", "prob_up"]].sort_values("prob_up", ascending=False)
