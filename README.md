@@ -45,7 +45,7 @@ Share of bars acted on is in brackets. The 5m/15m test windows are only about th
 | 1 day | LSTM | 52.1% | 51.4% | 52.4% (33.0%) | 54.2% (10.26%) |
 | 1 day | GRU | 52.4% | 51.4% | 54.0% (33.1%) | 56.3% (11.17%) |
 
-![accuracy chart](results/accuracy.png)
+![accuracy chart](results/accuracy.svg)
 
 Full numbers (AUC, 65%/70% thresholds, trade counts) are in `results/metrics.csv` (column `model` = gbm / lstm / gru).
 Logistic regression baseline (GBM run): 5m 53.9%, 15m 53.1%, 1h 53.2%, 1d 51.3%.
